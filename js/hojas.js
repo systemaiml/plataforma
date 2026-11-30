@@ -52,9 +52,9 @@
         { k: 'serie', h: 'Nº Serie', pos: 2, keys: ['serie'] },
         { k: 'nombre', h: 'Nombre persona', pos: 3, keys: ['nombre'] },
         { k: 'rut', h: 'RUT', type: 'rut', pos: 4, keys: ['rut'] },
-        { k: 'organizacion', h: 'Organización', pos: 5, keys: ['organizacion'] },
+        { k: 'organizacion', h: 'Organización', pos: 5, keys: ['organizacion'], sinForm: true },
         { k: 'entrega', h: 'Fecha entrega', type: 'datetext', pos: 6, keys: ['entrega'] },
-        { k: 'observacion', h: 'Observación', pos: 7, keys: ['observacion'] }
+        { k: 'observacion', h: 'Observación', pos: 7, keys: ['observacion'], libre: true }
       ],
       visibles: ['numero', 'identificador', 'serie', 'nombre', 'rut', 'organizacion', 'entrega', 'observacion'],
       filtro: { k: 'organizacion', h: 'Organización' },

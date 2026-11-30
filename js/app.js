@@ -416,6 +416,7 @@
     grid.replaceChildren();
     const base = r || Object.assign(valoresNuevos(hoja), prefill || {});
     hoja.campos.forEach(c => {
+      if (c.sinForm) return; // campo que no se edita en el formulario (conserva su valor)
       const fid = 'f_' + c.k;
       const req = c.k === 'nombre' && hoja.rutObligatorio || c.k === 'rut' && hoja.rutObligatorio;
       const label = el('label', { for: fid, text: c.h + (req ? ' *' : '') });
@@ -440,7 +441,7 @@
       else if (c.type === 'int') input = el('input', { id: fid, type: 'number', min: '0', max: '120' });
       else {
         input = el('input', { id: fid, autocomplete: 'off', inputmode: c.type === 'phone' ? 'tel' : null, placeholder: c.type === 'rut' ? '12.345.678-9' : c.type === 'datetext' ? 'dd-mm-aaaa o texto' : null });
-        if (['observacion', 'observacion2', 'organizacion', 'quien_inscribe'].includes(c.k)) {
+        if (!c.libre && ['observacion', 'observacion2', 'organizacion', 'quien_inscribe'].includes(c.k)) {
           const dl = el('datalist', { id: 'dl_' + c.k }, ...sugerencias(hoja, c.k).map(s => el('option', { value: s })));
           input.setAttribute('list', 'dl_' + c.k);
           label.append(dl);
@@ -477,10 +478,11 @@
     const { hoja: hojaId, id } = state.editing;
     const hoja = HOJA[hojaId];
     const F = k => $('#f_' + k);
-    hoja.campos.forEach(c => F(c.k).removeAttribute('aria-invalid'));
+    const enForm = hoja.campos.filter(c => !c.sinForm);
+    enForm.forEach(c => F(c.k).removeAttribute('aria-invalid'));
     const fail = (k, msg) => { F(k).setAttribute('aria-invalid', 'true'); F(k).focus(); setMsg(msg); };
     const rec = {};
-    hoja.campos.forEach(c => {
+    enForm.forEach(c => {
       let val = F(c.k).value;
       if (val === '__otra' && F(c.k + '_otra')) val = F(c.k + '_otra').value;
       rec[c.k] = celda(c, val);
