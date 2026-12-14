@@ -6,8 +6,8 @@
 <title>Tarjeta Personas Mayores · Municipalidad de Las Cabras</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="img/logo.png">
-<link rel="stylesheet" href="css/styles.css?v=20261129a">
-<link rel="stylesheet" href="css/extra.css?v=20261129a">
+<link rel="stylesheet" href="css/styles.css?v=20261214a">
+<link rel="stylesheet" href="css/extra.css?v=20261214a">
 </head>
 <body>
 <header class="topbar">
@@ -97,6 +97,7 @@
 </div>
 <div class="actions">
 <button class="btn primary" data-action="new" id="newBtn">+ Nuevo</button>
+<button class="btn" data-action="add-excel" id="addExcelBtn" hidden>Agregar desde Excel</button>
 <button class="btn" data-admin data-action="import">Cargar Excel</button>
 <button class="btn" data-action="export">Descargar Excel</button>
 </div>
@@ -129,6 +130,7 @@
 <p>Los datos se guardan en una <strong>base de datos protegida</strong> y solo pueden verlos funcionarios con usuario y contraseña. Contienen datos personales: no compartas tu contraseña ni subas el Excel a un repositorio abierto. Descarga el Excel de vez en cuando como respaldo.</p>
 </footer>
 <input id="file" type="file" accept=".xlsx" hidden>
+<input id="fileAdd" type="file" accept=".xlsx" multiple hidden>
 <!-- Formulario -->
 <dialog id="dlgForm">
 <form id="form" method="dialog" novalidate>
@@ -172,12 +174,22 @@
 <button class="btn primary" id="impConfirm">Reemplazar con este Excel</button>
 </div>
 </dialog>
+<!-- Agregar filas desde Excel -->
+<dialog id="dlgAdd">
+<h2 id="addTitle">Agregar desde Excel</h2>
+<p id="addText"></p>
+<ul id="addList" class="implist"></ul>
+<div class="row end">
+<button class="btn ghost" data-close>Cancelar</button>
+<button class="btn primary" id="addConfirm">Agregar</button>
+</div>
+</dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="js/config.js?v=20261129a"></script>
+<script src="js/config.js?v=20261214a"></script>
 <script src="js/jszip.min.js"></script>
-<script src="js/xlsx-mini.js?v=20261129a"></script>
-<script src="js/hojas.js?v=20261129a"></script>
-<script src="js/app.js?v=20261129a"></script>
+<script src="js/xlsx-mini.js?v=20261214a"></script>
+<script src="js/hojas.js?v=20261214a"></script>
+<script src="js/app.js?v=20261214a"></script>
 </body>
 </html>

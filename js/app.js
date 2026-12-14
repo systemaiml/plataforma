@@ -15,7 +15,7 @@
     userId: null, isAdmin: false, loaded: false, started: false, lastLoad: 0,
     tab: 'ficha', data: {}, vista: {}, ruts: {},
     fichaQ: '', fichaKey: null,
-    editing: null, deleting: null, viewing: null, pendingImport: null, confirmWarn: ''
+    editing: null, deleting: null, viewing: null, pendingImport: null, pendingAdd: null, confirmWarn: ''
   };
   HOJAS.forEach(h => { state.data[h.id] = []; state.vista[h.id] = vistaInicial(); });
 
@@ -161,6 +161,73 @@
       toast('Listo: ' + HOJAS.filter(h => data && h.id in data).map(h => `${h.titulo} ${fmt(data[h.id])}`).join(' · ') + pasados, 7000);
     } catch (e) {
       toast('No se pudo subir el Excel: ' + (e.message || e), 7000);
+    }
+  }
+  /* ---------- Agregar filas desde Excel (sin reemplazar lo que ya hay) ---------- */
+  async function handleAddFiles(files) {
+    files = Array.from(files || []);
+    if (!files.length) return;
+    const hoja = hojaActual();
+    try {
+      const existentes = new Map(state.data[hoja.id].map(r => [norm(r.numero), r]).filter(([n]) => n));
+      const rutsPrevios = new Map(state.data[hoja.id].filter(r => rutClean(r.rut)).map(r => [rutClean(r.rut), r.nombre || 'otra tarjeta']));
+      const nuevos = [], yaEstan = [], repetidos = [], invalidos = [];
+      const resumenArchivos = [];
+      for (const file of files) {
+        const libro = await MiniXlsx.readXlsx(await file.arrayBuffer());
+        const hojaXl = libro.find(x => hoja.match(norm(x.name))) || libro[0];
+        if (!hojaXl) throw new Error(`«${file.name}» no tiene hojas.`);
+        const filas = window.Hojas.leerHoja(hoja, hojaXl.rows);
+        let nNuevas = 0;
+        filas.forEach(rec => {
+          const num = norm(rec.numero);
+          if (num && existentes.has(num)) { yaEstan.push({ rec, con: existentes.get(num) }); return; }
+          const c = rutClean(rec.rut);
+          if (c && rutsPrevios.has(c)) repetidos.push({ rec, con: rutsPrevios.get(c) });
+          if (c) rutsPrevios.set(c, rec.nombre || 'otra tarjeta');
+          if (rec.rut && !rutStatus(rec.rut).ok) invalidos.push(rec);
+          if (num) existentes.set(num, rec);
+          nuevos.push(rec); nNuevas++;
+        });
+        resumenArchivos.push(`«${file.name}»: ${fmt(filas.length)} filas`);
+      }
+      if (!nuevos.length && !yaEstan.length) throw new Error('No encontré filas con datos en el archivo.');
+      state.pendingAdd = { hoja: hoja.id, nuevos };
+      const nums = nuevos.map(r => +r.numero).filter(n => isFinite(n) && n > 0);
+      $('#addTitle').textContent = 'Agregar a ' + hoja.titulo;
+      $('#addText').textContent = `${resumenArchivos.join(' · ')}. Se agregan al final de «${hoja.titulo}»; no se borra ni se reemplaza nada de lo que ya hay.`;
+      const li = (strong, txt) => el('li', null, el('strong', { text: strong }), txt);
+      const lista = [li(`${fmt(nuevos.length)} tarjetas nuevas`, nums.length ? ` (N° ${Math.min(...nums)} al ${Math.max(...nums)})` : '')];
+      if (yaEstan.length) lista.push(li(`${fmt(yaEstan.length)} ya estaban`, ` (mismo N° ya cargado): no se vuelven a agregar. Ej.: ${yaEstan.slice(0, 3).map(x => 'N° ' + x.rec.numero).join(', ')}`));
+      if (repetidos.length) lista.push(li(`Revisar: ${fmt(repetidos.length)} con RUT repetido`, ` (se agregan igual): ${repetidos.slice(0, 5).map(x => `N° ${x.rec.numero} ${x.rec.nombre} (${x.rec.rut}) ya figura como «${x.con}»`).join('; ')}`));
+      if (invalidos.length) lista.push(li(`Revisar: ${fmt(invalidos.length)} con RUT dudoso`, ` (se agregan igual; corrígelos después con «Editar»): ${invalidos.slice(0, 5).map(x => `N° ${x.numero} ${x.nombre} (${x.rut})`).join('; ')}`));
+      $('#addList').replaceChildren(...lista);
+      $('#addConfirm').disabled = !nuevos.length;
+      $('#dlgAdd').showModal();
+    } catch (e) {
+      toast('No se pudo leer el Excel: ' + (e.message || e), 6000);
+    }
+  }
+  async function confirmAdd() {
+    const pend = state.pendingAdd;
+    state.pendingAdd = null;
+    if (!pend || !pend.nuevos.length) return;
+    const hoja = HOJA[pend.hoja];
+    try {
+      toast('Agregando tarjetas…', 20000);
+      let orden = state.data[hoja.id].reduce((m, r) => Math.max(m, r.orden || 0), 0);
+      const filas = pend.nuevos.map(r => toDb(hoja, Object.assign({}, r, { orden: ++orden })));
+      for (let i = 0; i < filas.length; i += 200) {
+        const { error } = await db.from(hoja.tabla).insert(filas.slice(i, i + 200));
+        if (error) throw new Error(error.message + (i ? ` (ya se agregaron ${fmt(i)} de ${fmt(filas.length)}; no repitas el archivo completo)` : ''));
+      }
+      state.data[hoja.id] = await loadTabla(hoja);
+      indexar();
+      refresh();
+      toast(`Listo: ${fmt(filas.length)} tarjetas agregadas a ${hoja.titulo}.`, 6000);
+    } catch (e) {
+      try { state.data[hoja.id] = await loadTabla(hoja); indexar(); refresh(); } catch (_) { /* se verá al recargar */ }
+      toast('No se pudo agregar: ' + (e.message || e), 9000);
     }
   }
   function valorExcel(c, v) {
@@ -309,6 +376,7 @@
     $('#q').value = v.q;
     $('#pageSize').value = String(v.pageSize);
     $('#newBtn').textContent = '+ ' + hoja.nuevo;
+    $('#addExcelBtn').hidden = hoja.id !== 'tarjetas';
     renderStats(hoja); renderFiltro(hoja); renderHead(hoja); renderBody(hoja);
   }
 
@@ -586,6 +654,7 @@
     }
     switch (t.dataset.action) {
       case 'new': return openForm(state.tab, null);
+      case 'add-excel': return $('#fileAdd').click();
       case 'import': return state.isAdmin ? $('#file').click() : toast('Solo un administrador puede cargar el Excel.');
       case 'forgot': return forgotPassword();
       case 'export': return exportExcel();
@@ -656,6 +725,8 @@
     sel.disabled = false;
   });
   $('#impConfirm').addEventListener('click', () => { $('#dlgImport').close(); confirmImport(); });
+  $('#addConfirm').addEventListener('click', () => { $('#dlgAdd').close(); confirmAdd(); });
+  $('#fileAdd').addEventListener('change', e => { const f = Array.from(e.target.files); e.target.value = ''; handleAddFiles(f); });
 
   let tmr, ftmr;
   $('#q').addEventListener('input', e => { clearTimeout(tmr); tmr = setTimeout(() => { const v = state.vista[state.tab]; v.q = e.target.value; v.page = 1; renderBody(hojaActual()); }, 150); });
