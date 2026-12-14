@@ -4,7 +4,7 @@ name: Mantener Supabase activo
 # gratuito de Supabase no se pause por inactividad.
 on:
   schedule:
-    - cron: '17 12 * * *'   # todos los días, 12:17 UTC (09:17 en Chile en horario de verano)
+    - cron: '17 12 * * *'   # todos los días, 12:17 UTC
   workflow_dispatch:        # permite ejecutarlo a mano desde la pestaña Actions
 
 jobs:
@@ -14,8 +14,16 @@ jobs:
       - name: Consultar Supabase
         run: |
           # La clave publishable ya es pública (está en js/config.js).
-          # Sin sesión, las reglas de seguridad no devuelven datos personales.
-          curl -fsS --retry 3 --retry-delay 10 --max-time 30 \
+          # Sin sesión, las reglas de seguridad niegan el acceso a los datos
+          # (401/403): eso es lo esperado y prueba que la base respondió.
+          # Solo es error si no hay respuesta (caída o proyecto pausado) o es un 5xx.
+          code=$(curl -sS --retry 3 --retry-delay 10 --max-time 30 \
             -H "apikey: sb_publishable_mUMytD2cFPyWzzsYZ1PwlA_YwkUgTOu" \
             "https://lfbbbcaxlxvbaekgovpz.supabase.co/rest/v1/inscritos?select=*&limit=1" \
-            -o /dev/null -w "HTTP %{http_code}\n"
+            -o /tmp/respuesta.txt -w "%{http_code}")
+          echo "HTTP $code"
+          head -c 300 /tmp/respuesta.txt; echo
+          case "$code" in
+            200|401|403) echo "Supabase respondió: proyecto activo." ;;
+            *) echo "Respuesta inesperada: el proyecto puede estar caído o pausado."; exit 1 ;;
+          esac
