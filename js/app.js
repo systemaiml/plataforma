@@ -17,7 +17,8 @@
     fichaQ: '', fichaKey: null,
     editing: null, deleting: null, viewing: null, pendingImport: null, pendingAdd: null, confirmWarn: ''
   };
-  HOJAS.forEach(h => { state.data[h.id] = []; state.vista[h.id] = vistaInicial(); });
+  state.sel = {}; state.lastSel = {};
+  HOJAS.forEach(h => { state.data[h.id] = []; state.vista[h.id] = vistaInicial(); state.sel[h.id] = new Set(); });
 
   /* ---------- Utilidades ---------- */
   const str = v => (v == null ? '' : String(v));
@@ -323,6 +324,8 @@
   function renderHead(hoja) {
     const v = state.vista[hoja.id];
     const tr = el('tr');
+    tr.append(el('th', { scope: 'col', 'data-admin': true, class: 'selcol' },
+      el('input', { type: 'checkbox', id: 'selAll', 'aria-label': 'Seleccionar todos los de esta página' })));
     hoja.visibles.forEach(k => {
       const c = hoja.campos.find(x => x.k === k);
       const arrow = v.sort.k === k ? (v.sort.dir === 1 ? '▲' : '▼') : '';
@@ -341,9 +344,13 @@
     const slice = all.slice((v.page - 1) * v.pageSize, v.page * v.pageSize);
     const tbody = $('#tbl tbody');
     tbody.replaceChildren();
-    if (!slice.length) tbody.append(el('tr', null, el('td', { colspan: hoja.visibles.length + 1, class: 'vacio', text: 'No hay registros que coincidan con la búsqueda.' })));
+    if (!slice.length) tbody.append(el('tr', null, el('td', { colspan: hoja.visibles.length + 2, class: 'vacio', text: 'No hay registros que coincidan con la búsqueda.' })));
     slice.forEach(r => {
       const tr = el('tr');
+      const marcada = state.sel[hoja.id].has(r._id);
+      if (marcada) tr.classList.add('sel');
+      tr.append(el('td', { 'data-admin': true, class: 'selcol' },
+        el('input', { type: 'checkbox', 'data-sel': r._id, checked: marcada, 'aria-label': 'Seleccionar ' + (str(r.nombre) || str(r.numero) || 'registro') })));
       hoja.visibles.forEach(k => {
         const c = hoja.campos.find(x => x.k === k);
         if (c.cerrado) {
@@ -369,6 +376,75 @@
     $('#pageInfo').textContent = `Página ${v.page} de ${pages}`;
     $('#prev').disabled = v.page <= 1;
     $('#next').disabled = v.page >= pages;
+    renderSel(hoja);
+  }
+
+  /* ---------- Selección múltiple y eliminación en bloque (solo administradores) ---------- */
+  function renderSel(hoja) {
+    const sel = state.sel[hoja.id];
+    const ids = new Set(state.data[hoja.id].map(r => r._id));
+    sel.forEach(id => { if (!ids.has(id)) sel.delete(id); });
+    const v = state.vista[hoja.id];
+    const pagina = filtrados(hoja).slice((v.page - 1) * v.pageSize, v.page * v.pageSize);
+    const todas = pagina.length > 0 && pagina.every(r => sel.has(r._id));
+    const alguna = pagina.some(r => sel.has(r._id));
+    const all = $('#selAll');
+    if (all) { all.checked = todas; all.indeterminate = !todas && alguna; }
+    $('#selCount').textContent = sel.size ? `${fmt(sel.size)} ${sel.size === 1 ? 'seleccionado' : 'seleccionados'} en ${hoja.titulo}` : 'Ninguno seleccionado';
+    $('#selDel').textContent = sel.size ? `Eliminar ${fmt(sel.size)} seleccionados` : 'Eliminar seleccionados';
+    $('#selDel').disabled = !sel.size;
+    $('#selClear').disabled = !sel.size;
+  }
+  function toggleSel(hoja, id, on, shift) {
+    const sel = state.sel[hoja.id];
+    const lista = filtrados(hoja);
+    const i = lista.findIndex(r => r._id === id);
+    const ult = state.lastSel[hoja.id];
+    if (shift && ult != null && ult.id !== id) {
+      const j = lista.findIndex(r => r._id === ult.id);
+      if (j >= 0 && i >= 0) lista.slice(Math.min(i, j), Math.max(i, j) + 1).forEach(r => on ? sel.add(r._id) : sel.delete(r._id));
+    } else if (on) sel.add(id); else sel.delete(id);
+    state.lastSel[hoja.id] = { id };
+    renderBody(hoja);
+  }
+  function openBulkDelete() {
+    if (!state.isAdmin) return toast('Solo un administrador puede eliminar.');
+    const hoja = hojaActual(), sel = state.sel[hoja.id];
+    if (!sel.size) return;
+    const filas = state.data[hoja.id].filter(r => sel.has(r._id));
+    const etiqueta = r => [r.numero ? 'N° ' + r.numero : '', r.nombre || r.serie || '(sin nombre)', r.rut ? '(' + r.rut + ')' : ''].filter(Boolean).join(' ');
+    $('#bulkText').textContent = `Vas a eliminar ${fmt(filas.length)} ${filas.length === 1 ? 'registro' : 'registros'} de «${hoja.titulo}». Esta acción no se puede deshacer. Antes de borrar se descarga automáticamente un respaldo en Excel con todos los datos actuales.`;
+    const muestra = filas.slice(0, 8).map(r => el('li', { text: etiqueta(r) }));
+    if (filas.length > 8) muestra.push(el('li', { text: `… y ${fmt(filas.length - 8)} más` }));
+    $('#bulkList').replaceChildren(...muestra);
+    $('#bulkConfirm').disabled = false;
+    $('#dlgBulk').showModal();
+  }
+  async function confirmBulkDelete() {
+    if (!state.isAdmin) return;
+    const hoja = hojaActual(), ids = [...state.sel[hoja.id]];
+    if (!ids.length) return;
+    const btn = $('#bulkConfirm');
+    btn.disabled = true;
+    try {
+      toast('Descargando respaldo y eliminando…', 30000);
+      await exportExcel('Respaldo_antes_de_eliminar');
+      let borrados = 0;
+      for (let i = 0; i < ids.length; i += 100) {
+        const trozo = ids.slice(i, i + 100);
+        const { error } = await db.from(hoja.tabla).delete().in('id', trozo);
+        if (error) throw new Error(error.message + (borrados ? ` (ya se eliminaron ${fmt(borrados)} de ${fmt(ids.length)})` : ''));
+        borrados += trozo.length;
+      }
+      state.sel[hoja.id].clear();
+      await loadAll();
+      $('#dlgBulk').close(); refresh();
+      toast(`Listo: ${fmt(borrados)} registros eliminados de ${hoja.titulo}.`, 6000);
+    } catch (e) {
+      try { await loadAll(); refresh(); } catch (_) { /* se verá al recargar */ }
+      btn.disabled = false;
+      toast('No se pudo eliminar: ' + (e.message || e), 9000);
+    }
   }
   function renderHoja() {
     const hoja = hojaActual();
@@ -654,6 +730,9 @@
     }
     switch (t.dataset.action) {
       case 'new': return openForm(state.tab, null);
+      case 'sel-filtrados': { const h = hojaActual(); filtrados(h).forEach(r => state.sel[h.id].add(r._id)); return renderBody(h); }
+      case 'sel-limpiar': { const h = hojaActual(); state.sel[h.id].clear(); return renderBody(h); }
+      case 'sel-borrar': return openBulkDelete();
       case 'add-excel': return $('#fileAdd').click();
       case 'import': return state.isAdmin ? $('#file').click() : toast('Solo un administrador puede cargar el Excel.');
       case 'forgot': return forgotPassword();
@@ -725,6 +804,21 @@
     sel.disabled = false;
   });
   $('#impConfirm').addEventListener('click', () => { $('#dlgImport').close(); confirmImport(); });
+  $('#bulkConfirm').addEventListener('click', confirmBulkDelete);
+  $('#tbl').addEventListener('click', e => {
+    const c = e.target.closest('input[data-sel]');
+    if (c) state.shift = e.shiftKey;
+  });
+  $('#tbl').addEventListener('change', e => {
+    const hoja = hojaActual();
+    const c = e.target.closest('input[data-sel]');
+    if (c) { const sh = !!state.shift; state.shift = false; return toggleSel(hoja, Number(c.dataset.sel) || c.dataset.sel, c.checked, sh); }
+    if (e.target.id === 'selAll') {
+      const v = state.vista[hoja.id];
+      filtrados(hoja).slice((v.page - 1) * v.pageSize, v.page * v.pageSize).forEach(r => e.target.checked ? state.sel[hoja.id].add(r._id) : state.sel[hoja.id].delete(r._id));
+      renderBody(hoja);
+    }
+  });
   $('#addConfirm').addEventListener('click', () => { $('#dlgAdd').close(); confirmAdd(); });
   $('#fileAdd').addEventListener('change', e => { const f = Array.from(e.target.files); e.target.value = ''; handleAddFiles(f); });
 

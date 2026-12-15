@@ -6,8 +6,8 @@
 <title>Tarjeta Personas Mayores · Municipalidad de Las Cabras</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="img/logo.png">
-<link rel="stylesheet" href="css/styles.css?v=20261214a">
-<link rel="stylesheet" href="css/extra.css?v=20261214a">
+<link rel="stylesheet" href="css/styles.css?v=20261215a">
+<link rel="stylesheet" href="css/extra.css?v=20261215a">
 </head>
 <body>
 <header class="topbar">
@@ -103,6 +103,13 @@
 </div>
 </div>
 <p id="quickInfo" class="quick" hidden></p>
+<div id="selBar" class="selbar" data-admin>
+<strong id="selCount"></strong>
+<button type="button" class="btn small" data-action="sel-filtrados">Seleccionar todos los que se ven (con el filtro)</button>
+<button type="button" class="btn small" data-action="sel-limpiar" id="selClear">Quitar selección</button>
+<button type="button" class="btn small danger" data-action="sel-borrar" id="selDel">Eliminar seleccionados</button>
+<span class="selhint">Tip: marca uno, mantén Shift y marca otro para seleccionar todo el tramo.</span>
+</div>
 <div class="panel tablepanel">
 <div class="tablewrap">
 <table id="tbl">
@@ -163,6 +170,16 @@
 <button class="btn danger" id="delConfirm">Sí, eliminar</button>
 </div>
 </dialog>
+<!-- Confirmar eliminación en bloque -->
+<dialog id="dlgBulk">
+<h2>Eliminar seleccionados</h2>
+<p id="bulkText"></p>
+<ul id="bulkList" class="implist"></ul>
+<div class="row end">
+<button class="btn ghost" data-close>Cancelar</button>
+<button class="btn danger" id="bulkConfirm">Sí, eliminar</button>
+</div>
+</dialog>
 <!-- Confirmar importación -->
 <dialog id="dlgImport">
 <h2>Cargar Excel</h2>
@@ -186,10 +203,10 @@
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="js/config.js?v=20261214a"></script>
+<script src="js/config.js?v=20261215a"></script>
 <script src="js/jszip.min.js"></script>
-<script src="js/xlsx-mini.js?v=20261214a"></script>
-<script src="js/hojas.js?v=20261214a"></script>
-<script src="js/app.js?v=20261214a"></script>
+<script src="js/xlsx-mini.js?v=20261215a"></script>
+<script src="js/hojas.js?v=20261215a"></script>
+<script src="js/app.js?v=20261215a"></script>
 </body>
 </html>
